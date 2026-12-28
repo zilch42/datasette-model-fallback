@@ -82,7 +82,8 @@ purposes:
 
 Here `AGENT_OPENAI_KEY` must exist in Datasette Secrets or as a stored LLM key alias. Omit `key` to use normal provider resolution. A purpose-specific endpoint must be in scope for every purpose that needs it.
 
-- Chains accept one or more providers in order, including mixed families and members shared across chains. Use direct model IDs or installed aliases. Startup rejects unknown async IDs, duplicate members, model name conflicts, empty lists and references to other chains, including cycles.
+- Chains accept one or more providers in order, including mixed families and members shared across chains. Use direct model IDs or installed aliases. Startup rejects chains with no known async ID, duplicate members, model name conflicts, empty lists and references to other chains, including cycles.
+- If only some members are unknown, startup logs a warning and continues, because some plugins discover models over the network and lose them during an outage or expired login. Every call skips unregistered members and checks for them again, so **an unavailable subscription can move calls to a paid API**. Use the direct model ID, not an alias, for these members.
 - `hide_members: true` hides members from ordinary Datasette-LLM selection, including explicit requests outside a chain. Set it to `false` to offer them independently. `only_chains: true` additionally hides all standalone models. The defaults leave unrelated models visible.
 - Agent filters out models without tool support. Chains advertise the intersection of tool, schema, conversation, streaming and attachment capabilities. Use options common to all members on the chain. Put provider-specific defaults on the individual member as above. Request options override defaults and the selected adapter validates them.
 - Discovery checks the logical ID. Member keys and permissions are checked lazily on each attempt, so a missing backup key does not prevent use of the primary.
@@ -137,7 +138,7 @@ budget:
 
 - Treat fallback as permission to send the conversation and tool results to **every configured backend**. Restrict access to trusted actors. A shared Codex login or server key can be used by anyone permitted to invoke the chain. Configure Datasette permissions and member filters accordingly.
 - Set the Python logger `datasette_model_fallback` to INFO for selection, cooldowns, token counts and cost estimates. Fallback and budget skips use WARNING. This plugin omits prompts, raw provider errors, credentials and tool output from its logs. Agent and other plugins may store conversation history separately.
-- **Unknown model at startup** — Check the same environment's async model list, endpoint IDs and aliases. Restart after installing providers or changing chains. Subscription discovery can include IDs unavailable to your plan.
+- **Unknown model at startup, or `reason=not registered`** — Check the same environment's async model list, endpoint IDs and aliases. Restart after installing providers or changing chains. Subscription discovery can include IDs unavailable to your plan.
 - **Model unavailable** — Check global and purpose-specific lists, blocked models, key names and actor filters. An existing conversation pinned to a concrete ID keeps that ID. Start a conversation on the logical model before relying on fallback.
 - **No switch** — Check whether output already started or the provider reported a non-quota error. Only errors exposed by the adapter can be classified. A missing login or key requires credential setup.
 - **Budget exhausted early** — Compare the maximum reservation with the remaining balance and check for missing usage reports. Do not delete the ledger to restart the service.

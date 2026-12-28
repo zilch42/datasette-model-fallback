@@ -103,6 +103,27 @@ async def test_member_authorization(start, providers, upstream):
     assert not providers["alpha"].calls and not providers["beta"].calls
 
 
+@pytest.mark.parametrize("missing_at_startup", [True, False])
+async def test_unregistered_member(start, providers, caplog, missing_at_startup):
+    """A provider whose model discovery fails is skipped until it returns."""
+    alpha = providers.pop("alpha")
+    if not missing_at_startup:
+        providers["alpha"] = alpha
+    ds = await start()
+    assert ("Unknown async model 'alpha'" in caplog.text) == missing_at_startup
+    providers.pop("alpha", None)
+
+    async def resolved():
+        model = await LLM(ds).model("Luna")
+        return (await model.prompt("test")).resolved_model
+
+    assert await resolved() == "beta"
+    assert "provider=alpha reason=not registered" in caplog.text
+    providers["alpha"] = alpha
+    assert "alpha" not in await ids(ds)
+    assert await resolved() == "alpha"
+
+
 async def test_actor_policy(start, providers):
     class Policy:
         @hookimpl

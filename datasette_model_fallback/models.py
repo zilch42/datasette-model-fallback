@@ -21,7 +21,7 @@ class Router:
         self.config = config
         self.providers = providers
         self.members = {
-            providers[name].model_id
+            providers[name].model_id if name in providers else name
             for chain in config.chains.values()
             for name in chain
         }
@@ -111,7 +111,9 @@ class ChainModel(llm.AsyncModel):
         self.actor = actor
         self.purpose = purpose
         self.members = router.config.chains[self.model_id]
-        models = [router.providers[name] for name in self.members]
+        models = [
+            router.providers[name] for name in self.members if name in router.providers
+        ]
         self.supports_tools = all(model.supports_tools for model in models)
         self.supports_schema = all(model.supports_schema for model in models)
         self.supports_conversation = all(
@@ -132,20 +134,30 @@ class ChainModel(llm.AsyncModel):
         return getattr(self, "_server_tools", ())
 
     async def _resolve(self, name):
-        from datasette_llm import LLM
+        """Return the permitted member, or None if no plugin registers it now."""
+        from datasette_llm import LLM, ModelNotFoundError
 
         from .registry import resolving
 
-        canonical = self.router.providers[name].model_id
+        known = self.router.providers.get(name)
+        canonical = known.model_id if known else name
         token = resolving.set((self.datasette, canonical))
         try:
             wrapped = await LLM(self.datasette).model(
                 canonical, actor=self.actor, purpose=self.purpose
             )
+        except ModelNotFoundError as exc:
+            # datasette-llm uses one exception type for unregistered models and
+            # for policy denials. Only the message separates them, and a denial
+            # must propagate.
+            if str(exc).startswith("Unknown model:"):
+                return None
+            raise
         finally:
             resolving.reset(token)
         if wrapped.model_id != canonical or isinstance(wrapped._model, ChainModel):
             raise llm.ModelError(f"Provider {name!r} changed since startup")
+        self.router.providers.setdefault(name, wrapped._model)
         return wrapped
 
     async def execute(self, prompt, stream, response, conversation):
@@ -164,6 +176,14 @@ class ChainModel(llm.AsyncModel):
                 )
                 continue
             wrapped = await self._resolve(name)
+            if wrapped is None:
+                reasons.append(f"{name} not registered")
+                logger.warning(
+                    "Fallback chain=%s provider=%s reason=not registered",
+                    self.model_id,
+                    name,
+                )
+                continue
             context = cooldowns.context(wrapped._model, self.actor, wrapped._key)
             if cooldowns.active(context):
                 reasons.append(f"{name} on cooldown")

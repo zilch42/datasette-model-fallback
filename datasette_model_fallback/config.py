@@ -21,6 +21,7 @@ class Config(Settings):
         from datasette_llm.web_config import effective_config
 
         from .models import ChainModel
+        from .routing import logger
 
         providers = {}
         taken = set()
@@ -53,27 +54,37 @@ class Config(Settings):
         rates_by_id = {}
         for name, members in self.chains.items():
             seen = set()
+            if not any(m in providers or m in self.chains for m in members):
+                raise ValueError(
+                    f"Unknown async models {members} in {name!r}. Install an LLM "
+                    "plugin or define a datasette-llm endpoint."
+                )
             for member in members:
                 if member in self.chains:
                     raise ValueError(
                         f"Chain {name!r} refers to chain {member!r}. Use provider IDs "
                         "directly to avoid nested or circular references."
                     )
-                if member not in providers:
+                if self.budget and member not in self.budget.rates:
                     raise ValueError(
-                        f"Unknown async model {member!r} in {name!r}. Install its LLM "
-                        "plugin or define a datasette-llm endpoint."
+                        f"Set budget.rates[{member!r}] to prices or 'free'"
                     )
+                if member not in providers:
+                    # Some plugins discover models over the network, so a member can
+                    # be missing during an outage. Each call looks for it again.
+                    logger.warning(
+                        "Unknown async model %r in chain %r. Skipping it until it is "
+                        "available. Check its spelling, LLM plugin and login.",
+                        member,
+                        name,
+                    )
+                    continue
                 model = providers[member]
                 if model.model_id in seen:
                     raise ValueError(f"Duplicate member {member!r} in {name!r}")
                 seen.add(model.model_id)
                 if self.budget:
-                    rate = self.budget.rates.get(member)
-                    if rate is None:
-                        raise ValueError(
-                            f"Set budget.rates[{member!r}] to prices or 'free'"
-                        )
+                    rate = self.budget.rates[member]
                     if rates_by_id.setdefault(model.model_id, rate) != rate:
                         raise ValueError(
                             f"Conflicting budget rates for aliases of {model.model_id!r}"
@@ -86,4 +97,5 @@ class Config(Settings):
             name: providers[name]
             for members in self.chains.values()
             for name in members
+            if name in providers
         }
