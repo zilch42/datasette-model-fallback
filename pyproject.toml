@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "datasette-model-fallback"
+version = "0.1.0"
+description = "Quota-aware async model fallback chains for Datasette"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+    "datasette>=1.0a49",
+    "datasette-llm>=0.3a1,<0.4",
+    "llm>=0.38,<0.39",
+    "pydantic>=2.6",
+]
+
+[project.optional-dependencies]
+codex = ["llm-openai-codex>=0.11.1"]
+agent = ["datasette-agent>=0.8a0"]
+test = ["pytest>=8", "pytest-asyncio>=0.24", "ruff", "pytest-httpx>=1"]
+
+[project.entry-points.datasette]
+model_fallback = "datasette_model_fallback"
+
+[project.entry-points.llm]
+datasette_model_fallback = "datasette_model_fallback.registry"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "ASYNC"]

@@ -1,0 +1,42 @@
+plugins:
+  datasette-llm:
+    # Replace these example Ollama model names and URLs with your local ones.
+    models:
+      - model: local-qwen
+        model_name: qwen3
+        api_base: http://localhost:11434/v1
+      - model: local-gemma
+        model_name: gemma3
+        api_base: http://localhost:11434/v1
+        supports_tools: false
+      - model: local-llama
+        model_name: llama3.2
+        api_base: http://localhost:11434/v1
+    purposes:
+      agent:
+        model: Luna
+        models:
+          - Luna
+          - Terra
+          - Sol
+          - codex/gpt-5.6-luna
+          - gpt-5.6-luna
+          - codex/gpt-5.6-terra
+          - gpt-5.6-terra
+          - codex/gpt-5.6-sol
+          - gpt-5.6-sol
+      enrichments:
+        model: Terra
+        models:
+          - Terra
+          - codex/gpt-5.6-terra
+          - gpt-5.6-terra
+
+  datasette-model-fallback:
+    chains:
+      Luna: [codex/gpt-5.6-luna, gpt-5.6-luna]
+      Terra: [codex/gpt-5.6-terra, gpt-5.6-terra]
+      Sol: [codex/gpt-5.6-sol, gpt-5.6-sol]
+    cooldown_seconds: 300
+    hide_members: true
+    only_chains: false
